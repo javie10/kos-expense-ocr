@@ -1,1 +1,1 @@
-# kos-expense-ocr
+# kos-expense
