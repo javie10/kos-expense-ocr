@@ -1,1 +1,1 @@
-# kos-expense-splitbill
+# kos-expense-ocr
