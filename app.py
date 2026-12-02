@@ -2,10 +2,18 @@ from datetime import date
 import pandas as pd
 import streamlit as st
 
-st.set_page_config(page_title="Kos Expense & Split Bill", layout="wide")
-st.title("💸 Kos Expense & Split Bill")
+from splitt_bill import (
+    buat_teks_tagihan,
+    format_rupiah,
+    hitung_split_per_item,
+    hitung_split_rata,
+    susun_pesanan_orang,
+)
 
-# --- DUMMY FUNCTIONS (sementara sebelum fungsi asli dari Javier & Naya siap) ---
+st.set_page_config(page_title="Saku Mahasiswa", layout="wide")
+st.title("Saku Mahasiswa")
+
+# --- DUMMY FUNCTIONS (sementara sebelum fungsi asli dari Javier siap) ---
 def dummy_simpan_data(tanggal, keterangan, kategori, nominal):
     if "dummy_df" not in st.session_state:
         st.session_state.dummy_df = pd.DataFrame(
@@ -29,10 +37,6 @@ def dummy_baca_data():
         )
     return st.session_state.dummy_df
 
-def dummy_bagi_rata(total, jumlah_orang):
-    if jumlah_orang <= 0:
-        return 0
-    return total / jumlah_orang
 
 # --- 3 TAB UTAMA ---
 tab1, tab2, tab3 = st.tabs([
@@ -61,29 +65,161 @@ with tab1:
                 dummy_simpan_data(tanggal, keterangan.strip(), kategori, nominal)
                 st.success("Pengeluaran berhasil disimpan (dummy)!")
 
-# TAB 2: Kalkulator Split Bill
+# TAB 2: Kalkulator Split Bill 
 with tab2:
     st.subheader("Kalkulator Split Bill")
-    mode = st.radio("Mode Patungan", ["Bagi Rata", "Per Orang (Manual)"], horizontal=True)
+    mode = st.radio("Mode Patungan", ["Bagi Rata", "Per Item"], horizontal=True)
+    judul_bill = st.text_input("Judul Tagihan (opsional)", placeholder="Contoh: Makan Siang Kantin / GoFood")
+    pembulatan = st.selectbox("Pembulatan ke Kelipatan", [100, 500, 1000, 1], index=0)
 
     if mode == "Bagi Rata":
-        total_bill = st.number_input("Total Tagihan (Rp)", min_value=0, step=1000, key="total_rata")
-        jumlah_orang = st.number_input("Jumlah Orang", min_value=1, step=1, value=2)
-        porsi_saya = dummy_bagi_rata(total_bill, jumlah_orang)
-        st.info(f"Estimasi per orang: **Rp {porsi_saya:,.0f}**")
+        col1, col2 = st.columns(2)
+        with col1:
+            total_bill = st.number_input("Total Tagihan (Rp)", min_value=0, step=1000, key="total_rata")
+            jumlah_orang = st.number_input("Jumlah Orang", min_value=1, step=1, value=2, key="jml_orang_rata")
+        with col2:
+            nama_input = st.text_input(
+                "Nama Orang (pisahkan koma, opsional)",
+                placeholder="Contoh: Zahra, Naya, Budi",
+                key="nama_rata",
+            )
+            nama_saya = st.text_input("Nama Anda (untuk simpan porsi ke pengeluaran)", value="Zahra", key="nama_saya_rata")
 
-        if st.button("Simpan Porsi Saya ke Pengeluaran"):
-            dummy_simpan_data(date.today(), "Split Bill (Bagi Rata)", "Makan", porsi_saya)
-            st.success("Porsi lu sudah masuk ke data pengeluaran (dummy)!")
+        daftar_nama_rata = None
+        if nama_input.strip():
+            daftar_nama_rata = [n.strip() for n in nama_input.split(",") if n.strip()]
+
+        if total_bill > 0:
+            try:
+                hasil_rata = hitung_split_rata(
+                    total_harga=total_bill,
+                    jumlah_orang=jumlah_orang,
+                    nama_orang=daftar_nama_rata,
+                    pembulatan=pembulatan,
+                )
+
+                st.write("**Rincian Bagian per Orang:**")
+                for org in hasil_rata["orang"]:
+                    st.write(f"- **{org['nama']}**: {format_rupiah(org['total'])}")
+
+                # Cari porsi orang yang dipilih (default orang pertama jika nama tidak ketemu)
+                porsi_simpan = hasil_rata["orang"][0]["total"]
+                for org in hasil_rata["orang"]:
+                    if org["nama"].lower() == nama_saya.strip().lower():
+                        porsi_simpan = org["total"]
+                        break
+
+                if st.button("Simpan Porsi Saya ke Pengeluaran", key="simpan_rata"):
+                    ket = judul_bill.strip() or "Split Bill (Bagi Rata)"
+                    dummy_simpan_data(date.today(), ket, "Makan", porsi_simpan)
+                    st.success(f"Porsi {format_rupiah(porsi_simpan)} sudah masuk ke data pengeluaran (dummy)!")
+
+                with st.expander("📋 Teks Siap Kirim WhatsApp"):
+                    teks_wa = buat_teks_tagihan(hasil_rata, judul=judul_bill.strip() or None)
+                    st.code(teks_wa, language="text")
+
+            except ValueError as e:
+                st.error(str(e))
+        else:
+            st.info("Masukkan total tagihan lebih dari Rp 0 untuk menghitung split bill.")
+
     else:
-        st.write("Atur porsi masing-masing orang:")
-        porsi_saya = st.number_input("Porsi Saya (Rp)", min_value=0, step=1000, key="porsi_saya")
-        porsi_teman = st.number_input("Porsi Teman (Rp)", min_value=0, step=1000, key="porsi_teman")
-        st.info(f"Total tagihan: **Rp {porsi_saya + porsi_teman:,.0f}** | Bagian lu: **Rp {porsi_saya:,.0f}**")
+        daftar_orang_str = st.text_input(
+            "Daftar Orang (pisahkan koma)",
+            value="Zahra, Naya",
+            key="daftar_orang_item",
+        )
+        daftar_nama = [n.strip() for n in daftar_orang_str.split(",") if n.strip()]
 
-        if st.button("Simpan Porsi Saya ke Pengeluaran", key="simpan_manual"):
-            dummy_simpan_data(date.today(), "Split Bill (Per Orang)", "Makan", porsi_saya)
-            st.success("Porsi lu sudah masuk ke data pengeluaran (dummy)!")
+        col_biaya1, col_biaya2, col_biaya3 = st.columns(3)
+        with col_biaya1:
+            ongkir_pajak = st.number_input("Ongkir / Pajak (Rp)", min_value=0, step=1000, value=0)
+        with col_biaya2:
+            diskon = st.number_input("Diskon (Rp)", min_value=0, step=1000, value=0)
+        with col_biaya3:
+            cara_biaya = st.selectbox("Cara Bagi Ongkir/Pajak/Diskon", ["proporsional", "merata"])
+
+        jumlah_item = st.number_input("Jumlah Jenis Item", min_value=1, max_value=30, value=2, step=1)
+        daftar_item = []
+
+        for idx in range(int(jumlah_item)):
+            st.markdown(f"**Item #{idx + 1}**")
+            c1, c2, c3, c4 = st.columns([3, 2, 1, 3])
+            with c1:
+                nama_item = st.text_input("Nama Item", key=f"item_nama_{idx}", placeholder="Contoh: Nasi Goreng")
+            with c2:
+                harga_item = st.number_input("Harga Satuan (Rp)", min_value=0, step=1000, key=f"item_harga_{idx}")
+            with c3:
+                qty_item = st.number_input("Qty", min_value=1, step=1, value=1, key=f"item_qty_{idx}")
+            with c4:
+                pemesan_item = st.multiselect(
+                    "Pemesan",
+                    options=daftar_nama,
+                    default=daftar_nama[:1] if daftar_nama else [],
+                    key=f"item_pemesan_{idx}",
+                )
+
+            if nama_item.strip() or harga_item > 0:
+                daftar_item.append({
+                    "nama": nama_item.strip(),
+                    "harga": harga_item,
+                    "jumlah": qty_item,
+                    "pemesan": pemesan_item,
+                })
+
+        if st.button("Hitung Split Per Item", key="btn_hitung_item"):
+            try:
+                pesanan_orang = susun_pesanan_orang(daftar_item, daftar_nama)
+                hasil_item = hitung_split_per_item(
+                    dict_pesanan_orang=pesanan_orang,
+                    ongkir_pajak=ongkir_pajak,
+                    diskon=diskon,
+                    pembulatan=pembulatan,
+                    cara_biaya=cara_biaya,
+                )
+                st.session_state["hasil_split_item"] = hasil_item
+            except ValueError as e:
+                st.error(str(e))
+
+        if "hasil_split_item" in st.session_state:
+            hasil_item = st.session_state["hasil_split_item"]
+            st.success(f"Total Tagihan Akhir: **{format_rupiah(hasil_item['total_tagihan'])}**")
+
+            for org in hasil_item["orang"]:
+                with st.container(border=True):
+                    st.write(f"**{org['nama']}** — Total: **{format_rupiah(org['total'])}**")
+                    for p in org["pesanan"]:
+                        ket_p = p["nama"]
+                        if p["jumlah"] > 1:
+                            ket_p += f" x{p['jumlah']}"
+                        if p["dibagi"] > 1:
+                            ket_p += f" (dibagi {p['dibagi']})"
+                        st.caption(f"• {ket_p}: {format_rupiah(p['bagian'])}")
+                    st.caption(
+                        f"Subtotal: {format_rupiah(org['subtotal'])} | "
+                        f"Ongkir/Pajak: {format_rupiah(org['ongkir_pajak'])} | "
+                        f"Diskon: -{format_rupiah(org['diskon'])} | "
+                        f"Penyesuaian: {format_rupiah(org['pembulatan'])}"
+                    )
+
+            if hasil_item["orang"]:
+                pilihan_orang_simpan = st.selectbox(
+                    "Simpan bagian siapa ke pengeluaran?",
+                    options=[o["nama"] for o in hasil_item["orang"]],
+                    key="pilih_simpan_item",
+                )
+                porsi_orang = next(
+                    (o["total"] for o in hasil_item["orang"] if o["nama"] == pilihan_orang_simpan),
+                    0,
+                )
+                if st.button("Simpan Porsi ke Pengeluaran", key="simpan_item"):
+                    ket = judul_bill.strip() or f"Split Bill ({pilihan_orang_simpan})"
+                    dummy_simpan_data(date.today(), ket, "Makan", porsi_orang)
+                    st.success(f"Porsi {pilihan_orang_simpan} ({format_rupiah(porsi_orang)}) masuk ke pengeluaran (dummy)!")
+
+            with st.expander("📋 Teks Siap Kirim WhatsApp"):
+                teks_wa_item = buat_teks_tagihan(hasil_item, judul=judul_bill.strip() or None)
+                st.code(teks_wa_item, language="text")
 
 # TAB 3: Laporan & Grafik
 with tab3:
