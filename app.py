@@ -264,10 +264,10 @@ elif st.session_state.active_tab == "Split Bill":
             with col2:
                 nama_input = st.text_input(
                     "Nama Orang (pisahkan koma, opsional)",
-                    placeholder="Contoh: Zahra, Naya, Budi",
+                    placeholder="Contoh: Zahra, Naya, Javier",
                     key="nama_rata",
                 )
-                nama_saya = st.text_input("Nama Anda (untuk simpan porsi ke pengeluaran)", value="Zahra", key="nama_saya_rata")
+                nama_saya = st.text_input("Nama Anda (untuk simpan porsi ke pengeluaran)", placeholder="Contoh: Javier", key="nama_saya_rata")
 
         daftar_nama_rata = None
         if nama_input.strip():
@@ -313,7 +313,7 @@ elif st.session_state.active_tab == "Split Bill":
         with st.container(border=True):
             daftar_orang_str = st.text_input(
                 "Daftar Orang (pisahkan koma)",
-                value="Zahra, Naya",
+                value="Zahra, Naya, Javier",
                 key="daftar_orang_item",
             )
             daftar_nama = [n.strip() for n in daftar_orang_str.split(",") if n.strip()]
