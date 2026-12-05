@@ -17,6 +17,8 @@ def baca_data() -> pd.DataFrame:
         return df
     except pd.errors.EmptyDataError:
         return pd.DataFrame(columns=KOLOM)
+
+    
 def simpan_data(tanggal: str, keterangan: str, kategori: str, nominal: float) -> bool:
     """Menyimpan satu transaksi baru ke data/pengeluaran.csv."""
     # 1. Validasi agar input kosong atau nominal tidak masuk akal ditolak
@@ -49,14 +51,31 @@ def simpan_data(tanggal: str, keterangan: str, kategori: str, nominal: float) ->
 
     df.to_csv(FILE_CSV, index=False)
     return True
+def hapus_data(index_baris: int) -> bool:
+    """Menghapus satu baris transaksi berdasarkan nomor index lalu menyimpan ulang ke CSV."""
+    df = baca_data()
+
+    if df.empty:
+        return False
+
+    try:
+        idx = int(index_baris)
+    except (ValueError, TypeError):
+        return False
+
+    if idx not in df.index:
+        return False
+
+    df = df.drop(index=idx).reset_index(drop=True)
+    df.to_csv(FILE_CSV, index=False)
+    return True
 
 if __name__ == "__main__":
-    sukses_1 = simpan_data("2026-12-05", "Warteg Bahari", "Makan", 18000)
-    sukses_2 = simpan_data("2026-12-05", "Token PLN", "Listrik", 50000)
-    gagal_tes = simpan_data("2026-12-05", "", "Makan", -5000)
+    print("Data sebelum dihapus:")
+    print(baca_data())
 
-    print("Simpan 1:", sukses_1)
-    print("Simpan 2:", sukses_2)
-    print("Tes input ngawur (harus False):", gagal_tes)
-    print("\nIsi CSV saat ini:")
+    print("\nTes hapus index ngawur (99, harus False):", hapus_data(99))
+    print("Tes hapus index 0 (harus True):", hapus_data(0))
+
+    print("\nData setelah index 0 dihapus:")
     print(baca_data())
