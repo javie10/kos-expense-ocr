@@ -1,4 +1,5 @@
 import os
+import re
 import pandas as pd
 
 FOLDER_DATA = "data"
@@ -51,6 +52,7 @@ def simpan_data(tanggal: str, keterangan: str, kategori: str, nominal: float) ->
 
     df.to_csv(FILE_CSV, index=False)
     return True
+
 def hapus_data(index_baris: int) -> bool:
     """Menghapus satu baris transaksi berdasarkan nomor index lalu menyimpan ulang ke CSV."""
     df = baca_data()
@@ -70,12 +72,46 @@ def hapus_data(index_baris: int) -> bool:
     df.to_csv(FILE_CSV, index=False)
     return True
 
+def tebak_kategori(teks_keterangan: str) -> str:
+    """Menebak kategori pengeluaran otomatis berdasarkan kata kunci pada keterangan."""
+    if not teks_keterangan or not isinstance(teks_keterangan, str):
+        return "Lainnya"
+
+    teks = teks_keterangan.lower().strip()
+
+    kata_kunci = {
+        "Makan": [
+            "warteg", "kopi", "makan", "nasi", "ayam", "bakso", "mie",
+            "soto", "geprek", "gofood", "grabfood", "shopeefood", "kantin", "minum"
+        ],
+        "Listrik": [
+            "token", "pln", "listrik", "kwh", "tagihan listrik"
+        ],
+        "Laundry": [
+            "laundry", "cuci", "setrika", "deterjen", "pewangi"
+        ],
+        "Minimarket": [
+            "indomaret", "alfamart", "alfamidi", "lawson", "familymart",
+            "minimarket", "sabun", "tisu", "galon", "aqua"
+        ],
+    }
+
+    for kategori, daftar_kata in kata_kunci.items():
+        for kata in daftar_kata:
+            if re.search(rf"\b{re.escape(kata)}\b", teks):
+                return kategori
+
+    return "Lainnya"
+
 if __name__ == "__main__":
-    print("Data sebelum dihapus:")
-    print(baca_data())
+    contoh_tes = [
+        "Beli token PLN 50rb",
+        "WARTEG siang + es teh",
+        "Cuci baju laundry kiloan",
+        "Belanja sabun di Indomaret",
+        "Fotokopi diktat kuliah",
+        "Iuran kas kelas",
+    ]
 
-    print("\nTes hapus index ngawur (99, harus False):", hapus_data(99))
-    print("Tes hapus index 0 (harus True):", hapus_data(0))
-
-    print("\nData setelah index 0 dihapus:")
-    print(baca_data())
+    for teks in contoh_tes:
+        print(f"'{teks}' -> {tebak_kategori(teks)}")
