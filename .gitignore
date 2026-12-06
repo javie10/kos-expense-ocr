@@ -1,0 +1,12 @@
+# Virtual environment
+venv/
+
+# Data lokal hasil pengujian & penggunaan
+data/
+
+# Cache otomatis Python
+__pycache__/
+*.pyc
+
+# Pengaturan lokal VS Code
+.vscode/
