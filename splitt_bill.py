@@ -2,7 +2,6 @@
 import math
 
 def format_rupiah(angka):
-    """25000 -> 'Rp 25.000'"""
     angka = int(angka)
     tanda = "-" if angka < 0 else ""
     return tanda + "Rp " + f"{abs(angka):,}".replace(",", ".")
@@ -25,6 +24,10 @@ def _cek_bilangan(nilai, nama_field, minimal=0):
         raise ValueError(f"{nama_field} harus diisi")
     if isinstance(nilai, bool) or not isinstance(nilai, (int, float)):
         raise ValueError(f"{nama_field} harus berupa angka")
+    if isinstance(nilai, str):
+        nilai = perse_nominal(nilai, default=-1)
+        if nilai == -1:
+            raise ValueError(f"{nama_field} harus diisi")
     if isinstance(nilai, float) and not math.isfinite(nilai):
         raise ValueError(f"{nama_field} tidak valid")
     if nilai != int(nilai):
@@ -72,9 +75,8 @@ def _rapikan_pesanan(nama_orang, daftar_item, jumlah_orang):
                       "dibagi": dibagi, "bagian": harga * jumlah / dibagi})
     return hasil
 
-
 # =====================================================================
-# 1. Split bagi rata
+# Split bagi rata
 # =====================================================================
 
 def hitung_split_rata(total_harga, jumlah_orang, nama_orang=None, pembulatan=100):
@@ -87,23 +89,24 @@ def hitung_split_rata(total_harga, jumlah_orang, nama_orang=None, pembulatan=100
     elif len(nama_orang) != n:
         raise ValueError("Jumlah nama harus sama dengan jumlah orang")
 
-    # bagian mentah setiap orang, lalu dibulatkan + disesuaikan agar jumlah pas
-    per_orang = _bulatkan_dan_sesuaikan([total / n] * n, total, kelipatan)
-    nominal = math.floor(total / n / kelipatan + 0.5) * kelipatan  # pembulatan biasa
+    nominal_bulat = math.ceil((total / n) / kelipatan) * kelipatan
+    total_setelah_pembulatan = nominal_bulat * n
+    selisih_pembulatan = total_setelah_pembulatan - total
 
     return {
         "metode": "rata",
         "total_tagihan": total,
+        "total_setelah_pembulatan": total_setelah_pembulatan,
         "jumlah_orang": n,
-        "nominal_per_orang": nominal,                # nominal "standar" per orang
-        "selisih_pembulatan": total - nominal * n,   # sisa yang sudah disebar ke sebagian orang
+        "nominal_per_orang": nominal_bulat,
+        "selisih_pembulatan": selisih_pembulatan,
         "pembulatan": kelipatan,
-        "orang": [{"nama": nama, "total": t} for nama, t in zip(nama_orang, per_orang)],
+        "orang": [{"nama": nama, "total": nominal_bulat} for nama in nama_orang],
     }
 
 
 # =====================================================================
-# 2. Split per item
+# Split per item
 # =====================================================================
 
 def hitung_split_per_item(dict_pesanan_orang, ongkir_pajak=0, diskon=0,
@@ -198,35 +201,37 @@ def susun_pesanan_orang(daftar_item, daftar_nama):
 
 
 # =====================================================================
-# 3. Teks tagihan untuk WhatsApp
+# Teks tagihan
 # =====================================================================
 
 def buat_teks_tagihan(hasil_split, judul=None):
-    """Ubah hasil hitung_split_rata / hitung_split_per_item menjadi teks siap kirim.
-    Memakai format WhatsApp: *tebal* dan _miring_."""
+    """Ubah hasil hitung_split_rata / hitung_split_per_item menjadi teks siap kirim."""
     if not isinstance(hasil_split, dict) or not hasil_split.get("orang"):
         raise ValueError("hasil_split tidak valid, gunakan hasil dari fungsi hitung_split_*")
 
     baris = [f"*Split Bill - {judul or 'Tagihan Bersama'}*"]
     if hasil_split.get("metode") == "rata":
-        baris.append(f"Total {format_rupiah(hasil_split['total_tagihan'])} dibagi rata "
-                     f"{hasil_split['jumlah_orang']} orang")
+        baris.append(
+            f"Total tagihan {format_rupiah(hasil_split['total_tagihan'])} dibagi rata "
+            f"{hasil_split['jumlah_orang']} orang"
+        )
     else:
-        baris.append(f"Total {format_rupiah(hasil_split['total_tagihan'])} | "
-                     f"{hasil_split['jumlah_orang']} orang | per item")
+        baris.append(
+            f"Total {format_rupiah(hasil_split['total_tagihan'])} | "
+            f"{hasil_split['jumlah_orang']} orang | per item"
+        )
     baris.append("")
 
-    ada_penyesuaian = False
     for o in hasil_split["orang"]:
         baris.append(f"*{o['nama']}*: {format_rupiah(o['total'])}")
-        for p in o.get("pesanan", []):                      # rincian item (split per item)
+        for p in o.get("pesanan", []):
             keterangan = p["nama"]
             if p["jumlah"] > 1:
                 keterangan += f" x{p['jumlah']}"
             if p["dibagi"] > 1:
                 keterangan += f" (dibagi {p['dibagi']})"
             baris.append(f"  - {keterangan}: {format_rupiah(p['bagian'])}")
-        if o.get("pesanan"):                                 # rumus ringkas per orang
+        if o.get("pesanan"):
             rumus = f"  Subtotal {format_rupiah(o['subtotal'])}"
             if o.get("ongkir_pajak"):
                 rumus += f" + ongkir/pajak {format_rupiah(o['ongkir_pajak'])}"
@@ -235,10 +240,16 @@ def buat_teks_tagihan(hasil_split, judul=None):
             if o.get("pembulatan"):
                 rumus += f" {'+' if o['pembulatan'] > 0 else '-'} pembulatan {format_rupiah(abs(o['pembulatan']))}"
             baris.append(rumus)
-        elif hasil_split.get("metode") == "rata" and o["total"] != hasil_split["nominal_per_orang"]:
-            ada_penyesuaian = True
 
-    if ada_penyesuaian:
-        baris += ["", "_Ada selisih nih pembulatan, sudah disesuaikan agar total pas yaaa._"]
+    if hasil_split.get("metode") == "rata":
+        selisih = hasil_split.get("selisih_pembulatan", 0)
+        total_bulat = hasil_split.get("total_setelah_pembulatan", hasil_split["total_tagihan"])
+        if selisih > 0:
+            baris += [
+                "",
+                f"_Total setelah pembulatan (kelipatan {format_rupiah(hasil_split['pembulatan'])}): "
+                f"{format_rupiah(total_bulat)} (selisih +{format_rupiah(selisih)})_",
+            ]
+
     baris += ["", "tf ga lo, jangan ngutang mulu!"]
     return "\n".join(baris)
