@@ -7,6 +7,18 @@ def format_rupiah(angka):
     tanda = "-" if angka < 0 else ""
     return tanda + "Rp " + f"{abs(angka):,}".replace(",", ".")
 
+def perse_nominal(nilai,default=0):
+        if nilai is None:
+            return default
+        if isinstance(nilai,(int,float)) and not isinstance(nilai,bool):
+            return int(nilai)
+        teks = str(nilai).strip().lower().replace("rp","").strip()
+        if not teks:
+            return default
+        angka_str = teks.replace(".","").replace(",","")
+        if not angka_str.isdigit():
+            raise ValueError(f"Nominal {nilai} Tidak Valid! Masukin angka saja, misal 20.000")
+        return int(angka_str)
 
 def _cek_bilangan(nilai, nama_field, minimal=0):
     if nilai is None:
