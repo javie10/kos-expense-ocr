@@ -1,4 +1,5 @@
 import os
+import re
 import pandas as pd
 
 FOLDER_DATA = "data"
@@ -17,6 +18,8 @@ def baca_data() -> pd.DataFrame:
         return df
     except pd.errors.EmptyDataError:
         return pd.DataFrame(columns=KOLOM)
+
+    
 def simpan_data(tanggal: str, keterangan: str, kategori: str, nominal: float) -> bool:
     """Menyimpan satu transaksi baru ke data/pengeluaran.csv."""
     # 1. Validasi agar input kosong atau nominal tidak masuk akal ditolak
@@ -50,13 +53,65 @@ def simpan_data(tanggal: str, keterangan: str, kategori: str, nominal: float) ->
     df.to_csv(FILE_CSV, index=False)
     return True
 
-if __name__ == "__main__":
-    sukses_1 = simpan_data("2026-12-05", "Warteg Bahari", "Makan", 18000)
-    sukses_2 = simpan_data("2026-12-05", "Token PLN", "Listrik", 50000)
-    gagal_tes = simpan_data("2026-12-05", "", "Makan", -5000)
+def hapus_data(index_baris: int) -> bool:
+    """Menghapus satu baris transaksi berdasarkan nomor index lalu menyimpan ulang ke CSV."""
+    df = baca_data()
 
-    print("Simpan 1:", sukses_1)
-    print("Simpan 2:", sukses_2)
-    print("Tes input ngawur (harus False):", gagal_tes)
-    print("\nIsi CSV saat ini:")
-    print(baca_data())
+    if df.empty:
+        return False
+
+    try:
+        idx = int(index_baris)
+    except (ValueError, TypeError):
+        return False
+
+    if idx not in df.index:
+        return False
+
+    df = df.drop(index=idx).reset_index(drop=True)
+    df.to_csv(FILE_CSV, index=False)
+    return True
+
+def tebak_kategori(teks_keterangan: str) -> str:
+    """Menebak kategori pengeluaran otomatis berdasarkan kata kunci pada keterangan."""
+    if not teks_keterangan or not isinstance(teks_keterangan, str):
+        return "Lainnya"
+
+    teks = teks_keterangan.lower().strip()
+
+    kata_kunci = {
+        "Makan": [
+            "warteg", "kopi", "makan", "nasi", "ayam", "bakso", "mie",
+            "soto", "geprek", "gofood", "grabfood", "shopeefood", "kantin", "minum"
+        ],
+        "Listrik": [
+            "token", "pln", "listrik", "kwh", "tagihan listrik"
+        ],
+        "Laundry": [
+            "laundry", "cuci", "setrika", "deterjen", "pewangi"
+        ],
+        "Minimarket": [
+            "indomaret", "alfamart", "alfamidi", "lawson", "familymart",
+            "minimarket", "sabun", "tisu", "galon", "aqua"
+        ],
+    }
+
+    for kategori, daftar_kata in kata_kunci.items():
+        for kata in daftar_kata:
+            if re.search(rf"\b{re.escape(kata)}\b", teks):
+                return kategori
+
+    return "Lainnya"
+
+if __name__ == "__main__":
+    contoh_tes = [
+        "Beli token PLN 50rb",
+        "WARTEG siang + es teh",
+        "Cuci baju laundry kiloan",
+        "Belanja sabun di Indomaret",
+        "Fotokopi diktat kuliah",
+        "Iuran kas kelas",
+    ]
+
+    for teks in contoh_tes:
+        print(f"'{teks}' -> {tebak_kategori(teks)}")
