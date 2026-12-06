@@ -7,6 +7,7 @@ from splitt_bill import (
     format_rupiah,
     hitung_split_per_item,
     hitung_split_rata,
+    perse_nominal,
     susun_pesanan_orang,
 )
 
@@ -15,7 +16,6 @@ st.set_page_config(page_title="SakuMahasiswa", layout="wide")
 if "active_tab" not in st.session_state:
     st.session_state.active_tab = "Catat Pengeluaran"
 
-# --- CSS WARNA BIRU/NAVY + AKSEN PINK + ROUND NAVBAR + TAB BOLD & UNDERLINE ---
 st.markdown(
     """
     <style>
@@ -30,7 +30,6 @@ st.markdown(
         background: rgba(22, 32, 51, 0.72) !important;
     }
 
-    /* Background gradasi biru/midnight navy ke dusty slate-pink */
     [data-testid="stAppViewContainer"] {
         background: linear-gradient(145deg, #162033 0%, #1F2D47 62%, #2B2A44 100%) !important;
         background-attachment: fixed !important;
@@ -55,7 +54,6 @@ st.markdown(
         color: #CBD5E1 !important;
     }
 
-    /* Kotak input & selectbox nuansa navy gelap */
     input, textarea,
     [data-baseweb="input"], [data-baseweb="input"] > div,
     [data-baseweb="select"], [data-baseweb="select"] > div,
@@ -65,14 +63,12 @@ st.markdown(
         border-color: rgba(148, 163, 184, 0.28) !important;
     }
 
-    /* Tombol stepper (+/-) pada number_input */
     [data-testid="stNumberInput"] button {
         background-color: #263654 !important;
         color: #F8FAFC !important;
         border-color: rgba(148, 163, 184, 0.28) !important;
     }
 
-    /* Round Pill Navbar nuansa biru-keunguan lembut */
     .st-key-top_navbar {
         background: linear-gradient(90deg, #243554 0%, #2D3B5E 58%, #3B3959 100%) !important;
         border: 1px solid rgba(242, 140, 177, 0.30) !important;
@@ -82,7 +78,6 @@ st.markdown(
         box-shadow: 0 10px 24px rgba(15, 23, 42, 0.35) !important;
     }
 
-    /* Rata tengah atas-bawah semua kolom & elemen di navbar */
     .st-key-top_navbar [data-testid="stHorizontalBlock"] {
         align-items: center !important;
         gap: 0.35rem !important;
@@ -95,8 +90,6 @@ st.markdown(
         margin-bottom: 0 !important;
     }
 
-    /* Brand SakuMahasiswa besar & pas di tengah atas-bawah */
-    /* Brand SakuMahasiswa dibuat paling stand out di top navbar */
     .navbar-brand {
         font-size: 1.9rem !important;
         font-weight: 800 !important;
@@ -112,7 +105,6 @@ st.markdown(
         white-space: nowrap !important;
     }
 
-    /* Tab di navbar: tanpa kotak/shape, hanya teks biasa vs bold + underline */
     .st-key-top_navbar .stButton > button,
     .st-key-top_navbar .stButton > button:focus,
     .st-key-top_navbar .stButton > button:active {
@@ -136,7 +128,6 @@ st.markdown(
         text-decoration: underline !important;
     }
 
-    /* Tab aktif: bold + underline pink */
     .st-key-top_navbar .stButton > button[kind="primary"],
     .st-key-top_navbar .stButton > button[kind="primary"]:focus,
     .st-key-top_navbar .stButton > button[kind="primary"]:active,
@@ -150,7 +141,6 @@ st.markdown(
         text-decoration-thickness: 2px !important;
     }
 
-    /* Card konten utama */
     [data-testid="stForm"],
     [data-testid="stVerticalBlockBorderWrapper"]:not(.st-key-top_navbar) {
         background: rgba(34, 48, 74, 0.78) !important;
@@ -166,7 +156,6 @@ st.markdown(
         padding: 12px 16px !important;
     }
 
-    /* Tombol aksi utama: soft pink dengan teks navy tua */
     [data-testid="stForm"] .stFormSubmitButton > button,
     [data-testid="stDownloadButton"] > button,
     [data-testid="stVerticalBlockBorderWrapper"]:not(.st-key-top_navbar) .stButton > button {
@@ -188,7 +177,25 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# --- NAVBAR ROUND: BRAND KIRI BESAR, 3 TAB RAPAT DI KANAN ---
+
+def parse_daftar_nama(teks_nama):
+    nama_bersih = []
+    terlihat = set()
+    duplikat = []
+    for bagian in str(teks_nama).split(","):
+        bersih = " ".join(bagian.strip().split())
+        if not bersih:
+            continue
+        kunci = bersih.lower()
+        if kunci in terlihat:
+            if bersih not in duplikat:
+                duplikat.append(bersih)
+        else:
+            terlihat.add(kunci)
+            nama_bersih.append(bersih)
+    return nama_bersih, duplikat
+
+
 with st.container(border=True, key="top_navbar"):
     col_brand, col_spacer, col_nav1, col_nav2, col_nav3 = st.columns([3.2, 2.6, 1.35, 0.95, 1.35])
     with col_brand:
@@ -221,7 +228,6 @@ with st.container(border=True, key="top_navbar"):
             st.rerun()
 
 
-# --- HALAMAN 1: CATAT PENGELUARAN ---
 if st.session_state.active_tab == "Catat Pengeluaran":
     st.subheader("Catat Pengeluaran Baru")
     with st.form("form_pengeluaran", clear_on_submit=True):
@@ -244,7 +250,6 @@ if st.session_state.active_tab == "Catat Pengeluaran":
                     st.error("Gagal menyimpan pengeluaran. Cek kembali input.")
 
 
-# --- HALAMAN 2: KALKULATOR SPLIT BILL ---
 elif st.session_state.active_tab == "Split Bill":
     st.subheader("Kalkulator Split Bill")
     with st.container(border=True):
@@ -259,50 +264,78 @@ elif st.session_state.active_tab == "Split Bill":
         with st.container(border=True):
             col1, col2 = st.columns(2)
             with col1:
-                total_bill = st.number_input("Total Tagihan (Rp)", min_value=0, step=1000, key="total_rata")
-                jumlah_orang = st.number_input("Jumlah Orang", min_value=1, step=1, value=2, key="jml_orang_rata")
+                total_bill_str = st.text_input(
+                    "Total Tagihan (Rp)",
+                    placeholder="Contoh: 100.000",
+                    key="total_rata_str",
+                )
+                jumlah_orang = st.number_input("Jumlah Orang", min_value=1, step=1, value=3, key="jml_orang_rata")
             with col2:
                 nama_input = st.text_input(
                     "Nama Orang (pisahkan koma, opsional)",
                     placeholder="Contoh: Zahra, Naya, Javier",
                     key="nama_rata",
                 )
-                nama_saya = st.text_input("Nama Anda (untuk simpan porsi ke pengeluaran)", placeholder="Contoh: Javier", key="nama_saya_rata")
+                daftar_nama_rata, duplikat_rata = parse_daftar_nama(nama_input)
+                if duplikat_rata:
+                    st.warning("Nama duplikat (termasuk beda huruf besar/kecil): " + ", ".join(duplikat_rata))
 
-        daftar_nama_rata = None
-        if nama_input.strip():
-            daftar_nama_rata = [n.strip() for n in nama_input.split(",") if n.strip()]
-
-        if total_bill > 0:
-            try:
-                hasil_rata = hitung_split_rata(
-                    total_harga=total_bill,
-                    jumlah_orang=jumlah_orang,
-                    nama_orang=daftar_nama_rata,
-                    pembulatan=pembulatan,
+                opsi_nama_anda = daftar_nama_rata if daftar_nama_rata else [
+                    f"Orang {i}" for i in range(1, int(jumlah_orang) + 1)
+                ]
+                nama_saya = st.selectbox(
+                    "Pilih Nama Anda (untuk simpan porsi ke pengeluaran)",
+                    options=opsi_nama_anda,
+                    key="nama_saya_rata",
                 )
 
-                with st.container(border=True):
-                    st.write("**Rincian Bagian per Orang:**")
-                    for org in hasil_rata["orang"]:
-                        st.write(f"- **{org['nama']}**: {format_rupiah(org['total'])}")
+        if total_bill_str.strip():
+            try:
+                if duplikat_rata:
+                    raise ValueError(
+                        "Ada nama yang sama (meski beda huruf besar/kecil): "
+                        + ", ".join(duplikat_rata)
+                    )
+                total_bill = perse_nominal(total_bill_str, default=0)
+                if total_bill <= 0:
+                    st.info("Masukkan total tagihan lebih dari Rp 0 untuk menghitung split bill.")
+                else:
+                    hasil_rata = hitung_split_rata(
+                        total_harga=total_bill,
+                        jumlah_orang=jumlah_orang,
+                        nama_orang=daftar_nama_rata if daftar_nama_rata else None,
+                        pembulatan=pembulatan,
+                    )
 
-                    porsi_simpan = hasil_rata["orang"][0]["total"]
-                    for org in hasil_rata["orang"]:
-                        if org["nama"].lower() == nama_saya.strip().lower():
-                            porsi_simpan = org["total"]
-                            break
+                    m1, m2, m3 = st.columns(3)
+                    m1.metric("Tagihan Asli", format_rupiah(hasil_rata["total_tagihan"]))
+                    m2.metric("Total Setelah Pembulatan", format_rupiah(hasil_rata["total_setelah_pembulatan"]))
+                    m3.metric("Selisih Pembulatan", f"+{format_rupiah(hasil_rata['selisih_pembulatan'])}")
 
-                    if st.button("Simpan Porsi Saya ke Pengeluaran", key="simpan_rata"):
-                        ket = judul_bill.strip() or "Split Bill (Bagi Rata)"
-                        if simpan_data(str(date.today()), ket, "Makan", porsi_simpan):
-                            st.success(f"Porsi {format_rupiah(porsi_simpan)} sudah masuk ke data pengeluaran!")
-                        else:
-                            st.error("Gagal menyimpan porsi ke data pengeluaran.")
+                    with st.container(border=True):
+                        st.write("**Rincian Bagian per Orang:**")
+                        for org in hasil_rata["orang"]:
+                            st.write(f"- **{org['nama']}**: {format_rupiah(org['total'])}")
 
-                with st.expander("📋 Teks Siap Kirim WhatsApp"):
-                    teks_wa = buat_teks_tagihan(hasil_rata, judul=judul_bill.strip() or None)
-                    st.code(teks_wa, language="text")
+                        porsi_simpan = next(
+                            (
+                                org["total"]
+                                for org in hasil_rata["orang"]
+                                if org["nama"].strip().lower() == nama_saya.strip().lower()
+                            ),
+                            hasil_rata["orang"][0]["total"],
+                        )
+
+                        if st.button("Simpan Porsi Saya ke Pengeluaran", key="simpan_rata"):
+                            ket = judul_bill.strip() if judul_bill.strip() else "Split Bill - Bagi Rata"
+                            if simpan_data(str(date.today()), ket, "Makan", porsi_simpan):
+                                st.success(f"Porsi {nama_saya} ({format_rupiah(porsi_simpan)}) sudah masuk ke data pengeluaran!")
+                            else:
+                                st.error("Gagal menyimpan porsi ke data pengeluaran.")
+
+                    with st.expander("📋 Teks Siap Kirim WhatsApp"):
+                        teks_wa = buat_teks_tagihan(hasil_rata, judul=judul_bill.strip() or None)
+                        st.code(teks_wa, language="text")
 
             except ValueError as e:
                 st.error(str(e))
@@ -310,19 +343,25 @@ elif st.session_state.active_tab == "Split Bill":
             st.info("Masukkan total tagihan lebih dari Rp 0 untuk menghitung split bill.")
 
     else:
+        error_item_msg = None
         with st.container(border=True):
             daftar_orang_str = st.text_input(
                 "Daftar Orang (pisahkan koma)",
                 value="Zahra, Naya, Javier",
                 key="daftar_orang_item",
             )
-            daftar_nama = [n.strip() for n in daftar_orang_str.split(",") if n.strip()]
+            daftar_nama, duplikat_item = parse_daftar_nama(daftar_orang_str)
+            if duplikat_item:
+                st.warning(
+                    "Nama duplikat (termasuk beda huruf besar/kecil): "
+                    + ", ".join(duplikat_item)
+                )
 
             col_biaya1, col_biaya2, col_biaya3 = st.columns(3)
             with col_biaya1:
-                ongkir_pajak = st.number_input("Ongkir / Pajak (Rp)", min_value=0, step=1000, value=0)
+                ongkir_pajak_str = st.text_input("Ongkir / Pajak (Rp)", value="0", placeholder="Contoh: 12.000")
             with col_biaya2:
-                diskon = st.number_input("Diskon (Rp)", min_value=0, step=1000, value=0)
+                diskon_str = st.text_input("Diskon (Rp)", value="0", placeholder="Contoh: 5.000")
             with col_biaya3:
                 cara_biaya = st.selectbox("Cara Bagi Ongkir/Pajak/Diskon", ["proporsional", "merata"])
 
@@ -331,11 +370,11 @@ elif st.session_state.active_tab == "Split Bill":
 
             for idx in range(int(jumlah_item)):
                 st.markdown(f"**Item #{idx + 1}**")
-                c1, c2, c3, c4 = st.columns([3, 2, 1, 3])
+                c1, c2, c3, c4 = st.columns([2.5, 2, 1, 3.5])
                 with c1:
                     nama_item = st.text_input("Nama Item", key=f"item_nama_{idx}", placeholder="Contoh: Nasi Goreng")
                 with c2:
-                    harga_item = st.number_input("Harga Satuan (Rp)", min_value=0, step=1000, key=f"item_harga_{idx}")
+                    harga_item_str = st.text_input("Harga Satuan (Rp)", key=f"item_harga_{idx}", placeholder="Contoh: 20.000")
                 with c3:
                     qty_item = st.number_input("Qty", min_value=1, step=1, value=1, key=f"item_qty_{idx}")
                 with c4:
@@ -346,29 +385,44 @@ elif st.session_state.active_tab == "Split Bill":
                         key=f"item_pemesan_{idx}",
                     )
 
-                if nama_item.strip() or harga_item > 0:
+                if nama_item.strip() or harga_item_str.strip():
                     daftar_item.append({
                         "nama": nama_item.strip(),
-                        "harga": harga_item,
+                        "harga": harga_item_str.strip() or "0",
                         "jumlah": qty_item,
                         "pemesan": pemesan_item,
                     })
 
             if st.button("Hitung Split Per Item", key="btn_hitung_item"):
+                st.session_state.pop("hasil_split_item", None)
                 try:
+                    if not daftar_nama:
+                        raise ValueError("Daftar orang tidak boleh kosong.")
+                    if duplikat_item:
+                        raise ValueError(
+                            "Ada nama yang sama (meski beda huruf besar/kecil): "
+                            + ", ".join(duplikat_item)
+                            + ". Tambahkan pembeda, misalnya Naya A dan Naya B."
+                        )
+
+                    ongkir_val = perse_nominal(ongkir_pajak_str, default=0)
+                    diskon_val = perse_nominal(diskon_str, default=0)
                     pesanan_orang = susun_pesanan_orang(daftar_item, daftar_nama)
                     hasil_item = hitung_split_per_item(
                         dict_pesanan_orang=pesanan_orang,
-                        ongkir_pajak=ongkir_pajak,
-                        diskon=diskon,
+                        ongkir_pajak=ongkir_val,
+                        diskon=diskon_val,
                         pembulatan=pembulatan,
                         cara_biaya=cara_biaya,
                     )
                     st.session_state["hasil_split_item"] = hasil_item
                 except ValueError as e:
-                    st.error(str(e))
+                    error_item_msg = str(e)
 
-        if "hasil_split_item" in st.session_state:
+            if error_item_msg:
+                st.error(error_item_msg)
+
+        if "hasil_split_item" in st.session_state and not error_item_msg:
             hasil_item = st.session_state["hasil_split_item"]
             st.success(f"Total Tagihan Akhir: **{format_rupiah(hasil_item['total_tagihan'])}**")
 
@@ -386,7 +440,7 @@ elif st.session_state.active_tab == "Split Bill":
                         f"Subtotal: {format_rupiah(org['subtotal'])} | "
                         f"Ongkir/Pajak: {format_rupiah(org['ongkir_pajak'])} | "
                         f"Diskon: -{format_rupiah(org['diskon'])} | "
-                        f"Penyesuaian: {format_rupiah(org['pembulatan'])}"
+                        f"Pembulatan: {format_rupiah(org['pembulatan'])}"
                     )
 
             if hasil_item["orang"]:
@@ -397,11 +451,15 @@ elif st.session_state.active_tab == "Split Bill":
                         key="pilih_simpan_item",
                     )
                     porsi_orang = next(
-                        (o["total"] for o in hasil_item["orang"] if o["nama"] == pilihan_orang_simpan),
+                        (
+                            o["total"]
+                            for o in hasil_item["orang"]
+                            if o["nama"].strip().lower() == pilihan_orang_simpan.strip().lower()
+                        ),
                         0,
                     )
                     if st.button("Simpan Porsi ke Pengeluaran", key="simpan_item"):
-                        ket = judul_bill.strip() or f"Split Bill ({pilihan_orang_simpan})"
+                        ket = judul_bill.strip() if judul_bill.strip() else f"Split Bill - Per Item ({pilihan_orang_simpan})"
                         if simpan_data(str(date.today()), ket, "Makan", porsi_orang):
                             st.success(f"Porsi {pilihan_orang_simpan} ({format_rupiah(porsi_orang)}) masuk ke pengeluaran!")
                         else:
@@ -412,7 +470,6 @@ elif st.session_state.active_tab == "Split Bill":
                 st.code(teks_wa_item, language="text")
 
 
-# --- HALAMAN 3: LAPORAN & GRAFIK ---
 elif st.session_state.active_tab == "Laporan & Grafik":
     st.subheader("Laporan & Visualisasi")
     df = baca_data()
