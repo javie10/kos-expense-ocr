@@ -1,50 +1,71 @@
-
 import math
+
 
 def format_rupiah(angka):
     angka = int(angka)
     tanda = "-" if angka < 0 else ""
     return tanda + "Rp " + f"{abs(angka):,}".replace(",", ".")
 
-def perse_nominal(nilai,default=0):
-        if nilai is None:
-            return default
-        if isinstance(nilai,(int,float)) and not isinstance(nilai,bool):
-            return int(nilai)
-        teks = str(nilai).strip().lower().replace("rp","").strip()
-        if not teks:
-            return default
-        angka_str = teks.replace(".","").replace(",","")
-        if not angka_str.isdigit():
+
+def perse_nominal(nilai, default=0):
+    if nilai is None:
+        return default
+    if isinstance(nilai, bool):
+        raise ValueError(f"Nominal {nilai} Tidak Valid! Masukin angka saja, misal 20.000")
+    if isinstance(nilai, (int, float)):
+        if not math.isfinite(nilai) or nilai != int(nilai):
             raise ValueError(f"Nominal {nilai} Tidak Valid! Masukin angka saja, misal 20.000")
-        return int(angka_str)
+        return int(nilai)
+
+    teks = str(nilai).strip().lower().replace("rp", "").strip()
+    if not teks:
+        return default
+
+    # Jika ada tanda titik di tengah seperti 5.000 atau di awal seperti .000, bersihkan titik ribuan
+    # Tolak jika ada format desimal koma atau karakter selain angka dan pemisah ribuan
+    if "," in teks:
+        raise ValueError(f"Nominal {nilai} Tidak Valid! Masukin angka bulat saja, misal 20.000")
+
+    angka_str = teks.replace(".", "").strip()
+    if not angka_str.isdigit():
+        raise ValueError(f"Nominal {nilai} Tidak Valid! Masukin angka saja, misal 20.000")
+    return int(angka_str)
+
 
 def _cek_bilangan(nilai, nama_field, minimal=0):
     if nilai is None:
         raise ValueError(f"{nama_field} harus diisi")
-    if isinstance(nilai, bool) or not isinstance(nilai, (int, float)):
+    if isinstance(nilai, bool):
         raise ValueError(f"{nama_field} harus berupa angka")
+
     if isinstance(nilai, str):
-        nilai = perse_nominal(nilai, default=-1)
+        teks = nilai.strip()
+        if not teks:
+            raise ValueError(f"{nama_field} harus diisi")
+        nilai = perse_nominal(teks, default=-1)
         if nilai == -1:
             raise ValueError(f"{nama_field} harus diisi")
-    if isinstance(nilai, float) and not math.isfinite(nilai):
-        raise ValueError(f"{nama_field} tidak valid")
-    if nilai != int(nilai):
-        raise ValueError(f"{nama_field} harus berupa bilangan bulat (tanpa koma)")
+    elif isinstance(nilai, (int, float)):
+        if not math.isfinite(nilai):
+            raise ValueError(f"{nama_field} tidak valid")
+        if nilai != int(nilai):
+            raise ValueError(f"{nama_field} harus berupa bilangan bulat (tanpa koma)")
+        nilai = int(nilai)
+    else:
+        raise ValueError(f"{nama_field} harus berupa angka")
+
     if nilai < minimal:
         raise ValueError(f"{nama_field} tidak boleh kurang dari {minimal}")
     return int(nilai)
 
 
 def _bulatkan_dan_sesuaikan(nilai_mentah, total, kelipatan):
-    nilai = [round(v, 6) for v in nilai_mentah]  # buang galat desimal kecil
+    nilai = [round(v, 6) for v in nilai_mentah]
     hasil = [math.floor(v / kelipatan) * kelipatan for v in nilai]
     sisa = total - sum(hasil)
     if sisa < 0:
         raise ValueError("Terjadi kesalahan pembulatan, periksa kembali data")
 
-    # urutkan orang dari pecahan terbesar; yang bernilai 0 tidak ikut dapat sisa
     urutan = sorted(range(len(nilai)), key=lambda i: nilai[i] - hasil[i], reverse=True)
     kandidat = [i for i in urutan if nilai[i] > 0] or urutan
 
@@ -69,11 +90,19 @@ def _rapikan_pesanan(nama_orang, daftar_item, jumlah_orang):
         jumlah = _cek_bilangan(item.get("jumlah", 1), f"Jumlah {nama_item}", minimal=1)
         dibagi = _cek_bilangan(item.get("dibagi", 1), f"Pembagi {nama_item}", minimal=1)
         if dibagi > jumlah_orang:
-            raise ValueError(f"Item {nama_item} dibagi {dibagi} orang, "
-                             f"padahal hanya ada {jumlah_orang} orang")
-        hasil.append({"nama": nama_item, "harga": harga, "jumlah": jumlah,
-                      "dibagi": dibagi, "bagian": harga * jumlah / dibagi})
+            raise ValueError(
+                f"Item {nama_item} dibagi {dibagi} orang, "
+                f"padahal hanya ada {jumlah_orang} orang"
+            )
+        hasil.append({
+            "nama": nama_item,
+            "harga": harga,
+            "jumlah": jumlah,
+            "dibagi": dibagi,
+            "bagian": harga * jumlah / dibagi,
+        })
     return hasil
+
 
 # =====================================================================
 # Split bagi rata
@@ -109,27 +138,30 @@ def hitung_split_rata(total_harga, jumlah_orang, nama_orang=None, pembulatan=100
 # Split per item
 # =====================================================================
 
-def hitung_split_per_item(dict_pesanan_orang, ongkir_pajak=0, diskon=0,
-                          pembulatan=100, cara_biaya="proporsional"):
+def hitung_split_per_item(
+    dict_pesanan_orang,
+    ongkir_pajak=0,
+    diskon=0,
+    pembulatan=100,
+    cara_biaya="proporsional",
+):
     ongkir_pajak = _cek_bilangan(ongkir_pajak, "Ongkir/pajak", minimal=0)
     diskon = _cek_bilangan(diskon, "Diskon", minimal=0)
     kelipatan = _cek_bilangan(pembulatan, "Pembulatan", minimal=1)
     if cara_biaya not in ("proporsional", "merata"):
         raise ValueError('cara_biaya harus "proporsional" atau "merata"')
 
-    # --- 1. Validasi orang & pesanan ---
     if not isinstance(dict_pesanan_orang, dict) or not dict_pesanan_orang:
         raise ValueError("Belum ada orang yang dimasukkan")
     daftar_nama = list(dict_pesanan_orang)
     n = len(daftar_nama)
 
-    pesanan = []   # daftar pesanan tiap orang (urutan sama dengan daftar_nama)
+    pesanan = []
     for nama in daftar_nama:
         if not isinstance(nama, str) or not nama.strip():
             raise ValueError("Nama orang tidak boleh kosong")
         pesanan.append(_rapikan_pesanan(nama, dict_pesanan_orang[nama], n))
 
-    # --- 2. Subtotal tiap orang & total tagihan ---
     subtotal_mentah = [sum(p["bagian"] for p in daftar) for daftar in pesanan]
     total_subtotal = sum(subtotal_mentah)
     if total_subtotal <= 0:
@@ -139,34 +171,31 @@ def hitung_split_per_item(dict_pesanan_orang, ongkir_pajak=0, diskon=0,
         raise ValueError("Diskon tidak boleh melebihi total tagihan")
     total_tagihan = subtotal_bulat + ongkir_pajak - diskon
 
-    # --- 3. Porsi ongkir/pajak & diskon tiap orang ---
     if cara_biaya == "proporsional":
-        porsi = [s / total_subtotal for s in subtotal_mentah]   # contoh: 0.4 = 40%
+        porsi = [s / total_subtotal for s in subtotal_mentah]
     else:
         porsi = [1 / n] * n
 
-    # total mentah = subtotal + bagian ongkir/pajak - bagian diskon
     mentah = [s + (ongkir_pajak - diskon) * p for s, p in zip(subtotal_mentah, porsi)]
     if any(m < 0 for m in mentah):
         raise ValueError("Diskon terlalu besar jika dibagi merata, gunakan cara_biaya='proporsional'")
 
-    # --- 4. Pembulatan, lalu pastikan jumlah semua orang = total tagihan ---
     total_akhir = _bulatkan_dan_sesuaikan(mentah, total_tagihan, kelipatan)
-    # rincian ditampilkan dalam rupiah bulat, jumlahnya juga dibuat pas
     subtotal = _bulatkan_dan_sesuaikan(subtotal_mentah, subtotal_bulat, 1)
     bagian_biaya = _bulatkan_dan_sesuaikan([ongkir_pajak * p for p in porsi], ongkir_pajak, 1)
     bagian_diskon = _bulatkan_dan_sesuaikan([diskon * p for p in porsi], diskon, 1)
 
     orang = []
     for i, nama in enumerate(daftar_nama):
-        sebelum_pembulatan = subtotal[i] + bagian_biaya[i] - bagian_diskon[i]
+        # Selisih total akhir setelah pembulatan kelipatan terhadap porsi mentah
+        pembulatan_orang = round(total_akhir[i] - mentah[i])
         orang.append({
             "nama": nama,
             "pesanan": [{**p, "bagian": round(p["bagian"])} for p in pesanan[i]],
             "subtotal": subtotal[i],
             "ongkir_pajak": bagian_biaya[i],
             "diskon": bagian_diskon[i],
-            "pembulatan": total_akhir[i] - sebelum_pembulatan,  # penyesuaian (+/-)
+            "pembulatan": pembulatan_orang,
             "total": total_akhir[i],
         })
 
@@ -187,7 +216,7 @@ def susun_pesanan_orang(daftar_item, daftar_nama):
     pesanan = {nama: [] for nama in daftar_nama}
     for item in daftar_item:
         pemesan = item.get("pemesan") or []
-        nama_item = item.get("nama", "(tanpa nama)")
+        nama_item = str(item.get("nama", "")).strip() or "(tanpa nama)"
         if not pemesan:
             raise ValueError(f"Pilih siapa yang memesan {nama_item}")
         if len(set(pemesan)) != len(pemesan):
@@ -195,8 +224,12 @@ def susun_pesanan_orang(daftar_item, daftar_nama):
         for nama in pemesan:
             if nama not in pesanan:
                 raise ValueError(f"{nama} (pemesan {nama_item}) tidak ada dalam daftar orang")
-            pesanan[nama].append({"nama": nama_item, "harga": item.get("harga"),
-                                  "jumlah": item.get("jumlah", 1), "dibagi": len(pemesan)})
+            pesanan[nama].append({
+                "nama": nama_item,
+                "harga": item.get("harga"),
+                "jumlah": item.get("jumlah", 1),
+                "dibagi": len(pemesan),
+            })
     return pesanan
 
 
@@ -205,7 +238,6 @@ def susun_pesanan_orang(daftar_item, daftar_nama):
 # =====================================================================
 
 def buat_teks_tagihan(hasil_split, judul=None):
-    """Ubah hasil hitung_split_rata / hitung_split_per_item menjadi teks siap kirim."""
     if not isinstance(hasil_split, dict) or not hasil_split.get("orang"):
         raise ValueError("hasil_split tidak valid, gunakan hasil dari fungsi hitung_split_*")
 
@@ -238,7 +270,8 @@ def buat_teks_tagihan(hasil_split, judul=None):
             if o.get("diskon"):
                 rumus += f" - diskon {format_rupiah(o['diskon'])}"
             if o.get("pembulatan"):
-                rumus += f" {'+' if o['pembulatan'] > 0 else '-'} pembulatan {format_rupiah(abs(o['pembulatan']))}"
+                tanda_bulat = "+" if o["pembulatan"] > 0 else "-"
+                rumus += f" {tanda_bulat} pembulatan {format_rupiah(abs(o['pembulatan']))}"
             baris.append(rumus)
 
     if hasil_split.get("metode") == "rata":
